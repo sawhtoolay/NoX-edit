@@ -1,3 +1,4 @@
+
 name: Build NoX Video Editor APK
 
 on:
@@ -7,20 +8,69 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout NoX-edit
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v5
+      - name: Setup Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake libtool pkg-config curl git \
+            build-essential yasm nasm gperf texinfo bison ragel \
+            python3 python3-pip unzip zip wget \
+            meson ninja-build doxygen cmake autogen autopoint \
+            groff gtk-doc-tools libtasn1-bin
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "ndk;26.2.11394342"
+
+      - name: Checkout FFmpegKit Source
+        uses: actions/checkout@v4
+        with:
+          repository: ffmpegkit-maintained/ffmpeg-kit
+          path: ffmpeg-kit
+          submodules: recursive
+
+      - name: Build 32-bit FFmpeg
+        working-directory: ffmpeg-kit
+        run: |
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/26.2.11394342"
+          ./android.sh --full \
+            --enable-android-media-codec \
+            --enable-android-zlib \
+            --disable-lib-gnutls \
+            --disable-arm-v7a-neon \
+            --disable-arm64-v8a \
+            --disable-x86 \
+            --disable-x86-64
+
+      - name: Copy FFmpeg AAR
+        run: |
+          mkdir -p app/libs
+          cp ffmpeg-kit/prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar app/libs/ffmpeg-kit.aar
+          ls -lh app/libs/ffmpeg-kit.aar
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle --refresh-dependencies assembleDebug
 
       - name: Check APK Architecture
         run: |
