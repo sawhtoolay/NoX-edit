@@ -1,7 +1,20 @@
-defaultConfig {
-    applicationId 'com.nox.videoeditor'
-    minSdk 23
-    targetSdk 28
-    versionCode 3
-    versionName '1.2'
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nox.videoeditor'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.nox.videoeditor'
+        minSdk 23
+        targetSdk 28
+        versionCode 3
+        versionName '1.2'
+    }
+}
+
+dependencies {
+    implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7'
 }
