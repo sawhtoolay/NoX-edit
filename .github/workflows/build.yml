@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     steps:
@@ -16,15 +16,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
 
       - name: Install Build Dependencies
         run: |
@@ -36,40 +34,61 @@ jobs:
             meson ninja-build doxygen cmake autogen autopoint \
             groff gtk-doc-tools libtasn1-bin
 
-      - name: Install Android NDK
+      - name: Install Android Platform
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "ndk;26.2.11394342"
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          set -o pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35"
+
+      - name: Install Android NDK r27c
+        run: |
+          mkdir -p "$HOME/.ndk"
+          curl -L \
+            "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip" \
+            -o "$HOME/.ndk/ndk.zip"
+          unzip -q "$HOME/.ndk/ndk.zip" -d "$HOME/.ndk"
+          echo "ANDROID_NDK_ROOT=$HOME/.ndk/android-ndk-r27c" >> "$GITHUB_ENV"
 
       - name: Checkout FFmpegKit Source
         uses: actions/checkout@v4
         with:
-          repository: ffmpegkit-maintained/ffmpeg-kit
-          path: ffmpeg-kit
+          repository: ffmpegkit-maintained/ffmpeg
+          ref: f81a7d4
+          path: ffmpeg-source
           submodules: recursive
 
-      - name: Build 32-bit FFmpeg
-        working-directory: ffmpeg-kit
+      - name: Build 32-bit FFmpegKit
+        working-directory: ffmpeg-source/android-8.1-lts
         run: |
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/26.2.11394342"
+          touch build.log
+
           ./android.sh --full \
             --enable-android-media-codec \
             --enable-android-zlib \
             --disable-lib-gnutls \
+            --disable-lib-tesseract \
+            --disable-lib-leptonica \
+            --disable-lib-srt \
+            --disable-lib-chromaprint \
             --disable-arm-v7a-neon \
             --disable-arm64-v8a \
             --disable-x86 \
             --disable-x86-64
 
-      - name: Copy FFmpeg AAR
+      - name: Copy FFmpegKit AAR
         run: |
+          AAR="ffmpeg-source/android-8.1-lts/prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar"
+
+          test -f "$AAR"
+
           mkdir -p app/libs
-          find ffmpeg-kit -name "*.aar"
-          AAR=$(find ffmpeg-kit -name "*.aar" | head -n 1)
-          test -n "$AAR"
           cp "$AAR" app/libs/ffmpeg-kit.aar
-          ls -lh app/libs/ffmpeg-kit.aar
+
+          echo "Checking AAR architecture:"
+          unzip -l app/libs/ffmpeg-kit.aar | grep "jni/armeabi-v7a/"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -80,11 +99,13 @@ jobs:
       - name: Check APK Architecture
         run: |
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+
           echo "Checking: $APK"
-          unzip -l "$APK" | grep -E 'lib/(armeabi-v7a|arm64-v8a)/'
+
+          unzip -l "$APK" | grep "lib/armeabi-v7a/"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: NoX-Video-Editor-APK
+          name: NoX-Video-Editor-32bit-APK
           path: app/build/outputs/apk/debug/*.apk
