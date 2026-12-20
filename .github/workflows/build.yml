@@ -1,4 +1,3 @@
-
 name: Build NoX Video Editor APK
 
 on:
@@ -8,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 360
 
     steps:
@@ -36,35 +35,29 @@ jobs:
 
       - name: Install Android Platform
         run: |
-          set +o pipefail
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          set -o pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" \
-            "platforms;android-35"
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35"
 
       - name: Install Android NDK r27c
         run: |
-          mkdir -p "$HOME/.ndk"
           curl -L \
             "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip" \
-            -o "$HOME/.ndk/ndk.zip"
-          unzip -q "$HOME/.ndk/ndk.zip" -d "$HOME/.ndk"
-          echo "ANDROID_NDK_ROOT=$HOME/.ndk/android-ndk-r27c" >> "$GITHUB_ENV"
+            -o "$HOME/ndk.zip"
+          unzip -q "$HOME/ndk.zip" -d "$HOME"
+          echo "ANDROID_NDK_ROOT=$HOME/android-ndk-r27c" >> "$GITHUB_ENV"
 
       - name: Checkout FFmpegKit Source
         uses: actions/checkout@v4
         with:
           repository: ffmpegkit-maintained/ffmpeg
-          ref: f81a7d4
+          ref: corresponding-source/f81a7d4
           path: ffmpeg-source
-          submodules: recursive
 
       - name: Build 32-bit FFmpegKit
         working-directory: ffmpeg-source/android-8.1-lts
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
-          touch build.log
-
           ./android.sh --full \
             --enable-android-media-codec \
             --enable-android-zlib \
@@ -82,12 +75,15 @@ jobs:
         run: |
           AAR="ffmpeg-source/android-8.1-lts/prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar"
 
-          test -f "$AAR"
+          if [ ! -f "$AAR" ]; then
+            echo "FFmpegKit AAR not found!"
+            find ffmpeg-source/android-8.1-lts/prebuilt -name "*.aar"
+            exit 1
+          fi
 
           mkdir -p app/libs
           cp "$AAR" app/libs/ffmpeg-kit.aar
 
-          echo "Checking AAR architecture:"
           unzip -l app/libs/ffmpeg-kit.aar | grep "jni/armeabi-v7a/"
 
       - name: Setup Gradle
@@ -101,7 +97,6 @@ jobs:
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
 
           echo "Checking: $APK"
-
           unzip -l "$APK" | grep "lib/armeabi-v7a/"
 
       - name: Upload APK
