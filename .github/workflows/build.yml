@@ -22,7 +22,9 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Install Build Dependencies
         run: |
@@ -63,20 +65,23 @@ jobs:
       - name: Copy FFmpeg AAR
         run: |
           mkdir -p app/libs
-          cp ffmpeg-kit/prebuilt/bundle-android-aar/ffmpeg-kit/ffmpeg-kit.aar app/libs/ffmpeg-kit.aar
+          find ffmpeg-kit -name "*.aar"
+          AAR=$(find ffmpeg-kit -name "*.aar" | head -n 1)
+          test -n "$AAR"
+          cp "$AAR" app/libs/ffmpeg-kit.aar
           ls -lh app/libs/ffmpeg-kit.aar
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build APK
-        run: gradle --refresh-dependencies assembleDebug
+        run: gradle assembleDebug
 
       - name: Check APK Architecture
         run: |
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           echo "Checking: $APK"
-          unzip -l "$APK" | grep -E 'lib/(armeabi-v7a|arm64-v8a)/' || true
+          unzip -l "$APK" | grep -E 'lib/(armeabi-v7a|arm64-v8a)/'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
